@@ -24,48 +24,50 @@ public:
     Vector2 position = Vector2{ 0, 0 };
     Vector2 velocity = Vector2{ 0, 0 };
     float mass = 1.0f;
+    float gravityScale = 1.0f;
     float drag = 0.0f;
     Color color = YELLOW;
     float radius = 10.0f;
 
 };
 
-//bool isOverLapping(PhyscicsBody a, PhyscicsBody b)
-//{
-//    Vector2 disp = b.position - a.position;
-//    float dist = Vector2LengthSqr(disp);
-//    float sumRadius = a.radius + b.radius;
-//    return dist < sumRadius * sumRadius;
-//}
+bool isOverLapping(PhyscicsBody a, PhyscicsBody b)
+{
+    Vector2 disp = b.position - a.position;
+    float dist = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
+    float sumRadius = a.radius + b.radius;
+    return dist < sumRadius * sumRadius; 
+}
 
 // class to contain global properties of physics simulation, and to opertate on them each frame 
 class PhysicsSimulation
 {
 public:
-    std::vector<PhyscicsBody> bodies; // a contatianer for all PhysicsBody in the simulation
+    
     Vector2 gravity = { 0, 100 }; //Global acceleration due to gravity, in pixels/second/second
     const float FIXED_DELTA_TIME = 1.0f / (float)TARGET_FPS;//fixed delta time veraible for physics simulations
 
 
-    //void CheckCollisions()
-    //{
-    //    //updating collisions 
-    //    for (int i = 0; i < bodies.size(); i++)
-    //    {
-    //        for (int j = 1; j < bodies.size(); j++)
-    //        {
-    //            if(isOverLapping(bodies[i], bodies[j]))
-    //            {
-    //                bodies[i].color = RED;
-    //                bodies[j].color = RED;
-    //            }
-    //            else {
-    //                bodies[i].color = GREEN;
-    //                bodies[j].color = GREEN;
-    //            }
-    //        }
-    //    }
-    //}
+    void CheckCollisions()
+    {
+
+        for (int i = 0; i < bodies.size(); i++)
+        {
+            bodies[i].color = GREEN;
+        }
+        //updating collisions 
+        for (int i = 0; i < bodies.size(); i++)
+        {
+            for (int j = i + 1; j < bodies.size(); j++)
+            {
+                if(isOverLapping(bodies[i], bodies[j]))
+                {
+                    bodies[i].color = RED;
+                    bodies[j].color = RED;
+                }
+            }
+        }
+    }
 
 
     void Update() 
@@ -77,14 +79,14 @@ public:
             //velocity is defind in pixels/seconds (we need pixels/frame)
             bodies[i].position += bodies[i].velocity * FIXED_DELTA_TIME;
             //acceleration is change in velocity over time, gravity is our acceleration in pixels/sec/sec (px/sec^2
-            bodies[i].velocity += gravity * FIXED_DELTA_TIME;
+            bodies[i].velocity += gravity * bodies[i].gravityScale *  FIXED_DELTA_TIME;
 
             //apply drag to counteract velocity
             bodies[i].velocity *= 1.0f - (bodies[i].drag * FIXED_DELTA_TIME);
 
         }
        
-        //CheckCollisions();
+        CheckCollisions();
 
     }
 
@@ -94,8 +96,17 @@ public:
         {
             DrawCircleV(bodies[i].position, bodies[i].radius, bodies[i].color);
         }
+  
+    }
+
+    void Add(PhyscicsBody body) {
+
+        bodies.push_back(body);
 
     }
+
+private:
+    std::vector<PhyscicsBody> bodies; // a contatianer for all PhysicsBody in the simulation
 };
 
 //PhyscicsBody bird;// = { Vector2{-1000, -1000}, Vector2{0,0} };
@@ -105,8 +116,8 @@ public:
  float launchSpeed = 100.0f;
  float launchAngle = 0.0f;
  float LaunchAngleAdjustmentSpeed = 50.0f;
-
  float spawnDrag = 0.0f; // damping value to aply physics objects velocities 
+ float SpawnRadius = 10.0f;
 
 
 int main()
@@ -118,7 +129,12 @@ int main()
     //birdPosition = { 30, (float)(screenHeight - 50) };
     launchPosition = { 30, (float)(screenHeight - 50) };
     
-
+    PhyscicsBody target;
+    target.radius = 50;
+    target.position = { 900, (float)screenHeight - 200};
+    target.gravityScale = 00.0f;
+    sim.Add(target);
+    
 
     while (!WindowShouldClose())
     {
@@ -131,10 +147,11 @@ int main()
         
         DrawRectangle(0, 0, 400, 600, Color{ 0, 0, 0, 50 });
 
-        GuiSlider(Rectangle{ 5, 5, 100, 20 }, "launchSpeed", TextFormat("%.2f", launchSpeed), &launchSpeed, 1, 1000);
-        GuiSlider(Rectangle{ 5, 30, 100, 20 }, "launchAngle", TextFormat("%.2f", launchAngle), &launchAngle, -90, 0);
-        GuiSlider(Rectangle{ 5, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
-        GuiSlider(Rectangle{ 5, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
+        GuiSlider(Rectangle{ 100, 5, 100, 20 }, "launchSpeed", TextFormat("%.2f", launchSpeed), &launchSpeed, 1, 1000);
+        GuiSlider(Rectangle{ 100, 30, 100, 20 }, "launchAngle", TextFormat("%.2f", launchAngle), &launchAngle, -90, 0);
+        GuiSlider(Rectangle{ 100, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
+        GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
+        GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
         
 
         if (IsKeyDown(KEY_UP)) {
@@ -153,12 +170,12 @@ int main()
         {
             PhyscicsBody birdToLaunch;
             birdToLaunch.color = YELLOW;
-            birdToLaunch.radius = 10.0f;
+            birdToLaunch.radius = SpawnRadius;
             birdToLaunch.position = launchPosition;
             birdToLaunch.velocity = velocityPreview;
             birdToLaunch.drag = spawnDrag;
 
-            sim.bodies.push_back(birdToLaunch);
+            sim.Add(birdToLaunch);
         }
 
         sim.Update();
