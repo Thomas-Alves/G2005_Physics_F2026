@@ -17,8 +17,8 @@ int screenWidth = 1200;
 
 
 
-//bird (struct to hold postion and veloctiy state (lab2) 
-struct PhyscicsBody
+//bird (class to hold postion and veloctiy state (lab2) 
+class PhyscicsBody
 {
 public:
     Vector2 position = Vector2{ 0, 0 };
@@ -31,7 +31,7 @@ public:
 
 };
 
-bool isOverLapping(PhyscicsBody a, PhyscicsBody b)
+bool IsOverLapping(PhyscicsBody a, PhyscicsBody b)
 {
     Vector2 disp = b.position - a.position;
     float dist = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
@@ -39,11 +39,30 @@ bool isOverLapping(PhyscicsBody a, PhyscicsBody b)
     return dist < sumRadius * sumRadius; 
 }
 
+struct Bounds2D
+{
+    Bounds2D() : min{ 0,0 }, max{ 0,0 } {}
+
+    Bounds2D(float top, float bottom, float left, float right)
+    {
+        min = { left, bottom };
+        max = { right, top };
+    }
+
+    Vector2 min;
+    Vector2 max;
+
+    bool Contains(Vector2 point) 
+    {
+        return point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y;
+    }
+};
+
 // class to contain global properties of physics simulation, and to opertate on them each frame 
 class PhysicsSimulation
 {
 public:
-    
+    Bounds2D bounds;
     Vector2 gravity = { 0, 100 }; //Global acceleration due to gravity, in pixels/second/second
     const float FIXED_DELTA_TIME = 1.0f / (float)TARGET_FPS;//fixed delta time veraible for physics simulations
 
@@ -60,7 +79,7 @@ public:
         {
             for (int j = i + 1; j < bodies.size(); j++)
             {
-                if(isOverLapping(bodies[i], bodies[j]))
+                if(IsOverLapping(bodies[i], bodies[j]))
                 {
                     bodies[i].color = RED;
                     bodies[j].color = RED;
@@ -104,6 +123,22 @@ public:
         bodies.push_back(body);
 
     }
+    
+    void ClearOutOfBounds() 
+    {
+        for (auto it = bodies.begin(); it != bodies.end();)
+        {
+            if (!bounds.Contains(it->position)) 
+            {
+                it = bodies.erase(it);
+            }
+
+            if (it != bodies.end()) 
+            {
+                it++;
+            }
+        }
+    }
 
 private:
     std::vector<PhyscicsBody> bodies; // a contatianer for all PhysicsBody in the simulation
@@ -111,6 +146,9 @@ private:
 
 //PhyscicsBody bird;// = { Vector2{-1000, -1000}, Vector2{0,0} };
  PhysicsSimulation sim;
+ float margin = 0;
+ 
+ 
  //launch, speed, angle
  Vector2 launchPosition;
  float launchSpeed = 100.0f;
@@ -123,10 +161,12 @@ private:
 int main()
 {
     
+    sim.bounds = Bounds2D(screenHeight + margin, (float)0 - margin,  0 - margin, screenWidth + margin);
 
     InitWindow(screenWidth, screenHeight," lab 1- game2005");
     SetTargetFPS(TARGET_FPS);
     //birdPosition = { 30, (float)(screenHeight - 50) };
+    
     launchPosition = { 30, (float)(screenHeight - 50) };
     
     PhyscicsBody target;
@@ -181,7 +221,7 @@ int main()
         sim.Update();
         sim.Draw();
         
-            
+        sim.ClearOutOfBounds();
             
 
         EndDrawing();
