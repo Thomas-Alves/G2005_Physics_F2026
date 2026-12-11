@@ -3,6 +3,12 @@ This project uses the Raylib framework to provide us functionality for math, gra
 See documentation here: https://www.raylib.com/, and examples here: https://www.raylib.com/examples.html
 */
 
+//Lab4 steps for creating halfspace 
+//1.define plane as a point on the plane, and a normal vector definging it's orientation 
+//2.get relative displacement from any point of the plane to conter of circle 
+//3.Dot product relative displacement with normal of plane 
+//4.If dot < radiuss then they over lap 
+
 #include "raylib.h"
 #include "raymath.h"
 #define RAYGUI_IMPLEMENTATION
@@ -15,7 +21,44 @@ const unsigned int TARGET_FPS = 50;
 int screenHeight = 800;
 int screenWidth = 1200;
 
+// compositon = "has a", Inheritance = "is a"
 
+enum ColliderShape 
+{
+    CIRCLE, HALFPLANE
+};
+
+class Collider 
+{
+public:
+    virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
+    
+    virtual void Draw() = 0;
+};
+
+class Circle : public Collider
+{
+public:
+    float radius;
+    
+    ColliderShape GetShape() override 
+    {
+        return CIRCLE;
+    }
+};
+
+class HalfPlane : public Collider
+{
+public:
+    Vector2 normal;
+
+    ColliderShape GetShape() override
+    {
+        return HALFPLANE;
+    }
+
+     
+};
 
 //bird (class to hold postion and veloctiy state (lab2) 
 class PhyscicsBody
@@ -28,15 +71,24 @@ public:
     float drag = 0.0f;
     Color color = YELLOW;
     float radius = 10.0f;
+    Collider* collider;
 
 };
 
-bool IsOverLapping(PhyscicsBody a, PhyscicsBody b)
+bool IsOverLappingCicleCircle(PhyscicsBody a, PhyscicsBody b)
 {
     Vector2 disp = b.position - a.position;
     float dist = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
-    float sumRadius = a.radius + b.radius;
+    float radA = ((Circle*)a.collider)->radius;
+    float radB = ((Circle*)b.collider)->radius;
+
+    float sumRadius = radA + radB;
     return dist < sumRadius * sumRadius; 
+}
+
+bool IsOverLappingCirlceHalfPlane(PhyscicsBody circle, PhyscicsBody halfplane)
+{
+    return false;
 }
 
 struct Bounds2D
@@ -79,11 +131,36 @@ public:
         {
             for (int j = i + 1; j < bodies.size(); j++)
             {
-                if(IsOverLapping(bodies[i], bodies[j]))
+                PhyscicsBody* bodyA = &bodies[i];
+                PhyscicsBody* bodyB = &bodies[j];
+
+                bool isOverLapping = false;
+
+                //Cirlce-Cirlce collision
+                //Circle A, Circle b
+                if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == CIRCLE)
+                {
+                    isOverLapping = IsOverLappingCicleCircle(*bodyA, *bodyB);
+                    
+                
+                }
+                else if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == HALFPLANE)
+                { //cirlce- halfplane collision
+                    isOverLapping = IsOverLappingCirlceHalfPlane(*bodyA, *bodyB);
+
+                }
+                else if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == HALFPLANE)
+                {
+                    isOverLapping = IsOverLappingCirlceHalfPlane(*bodyB, *bodyA);
+
+                }
+
+                if (isOverLapping) 
                 {
                     bodies[i].color = RED;
                     bodies[j].color = RED;
                 }
+
             }
         }
     }
@@ -113,7 +190,7 @@ public:
     {
         for (int i = 0; i < bodies.size(); i++)
         {
-            DrawCircleV(bodies[i].position, bodies[i].radius, bodies[i].color);
+            // Todo 
         }
   
     }
