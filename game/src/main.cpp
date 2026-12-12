@@ -9,6 +9,10 @@ See documentation here: https://www.raylib.com/, and examples here: https://www.
 //3.Dot product relative displacement with normal of plane 
 //4.If dot < radiuss then they over lap 
 
+
+//pointers ex: func(body* a, body* b){   a->position b->position} (they refer to the object not copy all the data) 
+//referances ex: func(body a, body b){  a.position b.postion} (they copy all of the data and my a new object) 
+
 #include "raylib.h"
 #include "raymath.h"
 #define RAYGUI_IMPLEMENTATION
@@ -28,38 +32,6 @@ enum ColliderShape
     CIRCLE, HALFPLANE
 };
 
-class Collider 
-{
-public:
-    virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
-    
-    virtual void Draw() = 0;
-};
-
-class Circle : public Collider
-{
-public:
-    float radius;
-    
-    ColliderShape GetShape() override 
-    {
-        return CIRCLE;
-    }
-};
-
-class HalfPlane : public Collider
-{
-public:
-    Vector2 normal;
-
-    ColliderShape GetShape() override
-    {
-        return HALFPLANE;
-    }
-
-     
-};
-
 //bird (class to hold postion and veloctiy state (lab2) 
 class PhyscicsBody
 {
@@ -71,23 +43,84 @@ public:
     float drag = 0.0f;
     Color color = YELLOW;
     float radius = 10.0f;
-    Collider* collider;
 
+   //pure virtual funcitons have a declaration without definition "not complete becasye of abract funcitons) 
+    virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
+    virtual void Draw() = 0; // inheriting classes must implement this function 
 };
 
-bool IsOverLappingCicleCircle(PhyscicsBody a, PhyscicsBody b)
+
+class Circle : public PhyscicsBody
 {
-    Vector2 disp = b.position - a.position;
+public:
+    float radius;
+    
+    ColliderShape GetShape() override 
+    {
+        return CIRCLE;
+    }
+
+    void Draw() override 
+    {
+        DrawCircleV(position, radius, color);
+    }
+};
+
+class HalfPlane : public PhyscicsBody
+{
+public:
+    Vector2 GetNormal() 
+    {
+        return normal;
+    }
+
+    void setOrientation(float angleDegrees) 
+    {
+        Vector2 baseNormal = { 0, -1 };
+        normal = Vector2Rotate(baseNormal, angleDegrees * DEG2RAD);
+            
+    }
+
+    ColliderShape GetShape() override
+    {
+        return HALFPLANE;
+    }
+    
+    void Draw() override
+    {
+        Vector2 perpendicular = Vector2Rotate(normal, 90.0f * DEG2RAD);//rotate normal for the perpendicular line 
+        DrawLineEx(position - perpendicular * 10000, position + perpendicular * 10000, 2, color);// draws line both wasy from an arbitrary point <- ^ ->
+        DrawLineEx(position, position + normal * 50, 1, color);// draws normal vector 
+    }
+private:
+    Vector2 normal = { 0, -1 }; // must be normalized or other math thats assumes this will break
+};
+
+bool IsOverLappingCicleCircle(Circle* a, Circle* b)
+{
+    Vector2 disp = b->position - a->position;
     float dist = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
-    float radA = ((Circle*)a.collider)->radius;
-    float radB = ((Circle*)b.collider)->radius;
+    float radA = a->radius;
+    float radB = b->radius;
 
     float sumRadius = radA + radB;
     return dist < sumRadius * sumRadius; 
 }
 
-bool IsOverLappingCirlceHalfPlane(PhyscicsBody circle, PhyscicsBody halfplane)
+bool IsOverLappingCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
 {
+//Lab4 things for creating halfspace 
+//1.define plane as a point on the plane, and a normal vector definging it's orientation 
+//2.get relative displacement from any point of the plane to conter of circle 
+//3.Dot product relative displacement with normal of plane 
+//4.If dot < radiuss then they over lap 
+
+    Vector2 displacement = circle->position - halfplane->position;// from arbitrary point on the plan to the circle center
+    float dot = Vector2DotProduct(displacement, halfplane->GetNormal());
+    return(dot < circle->radius);
+
+
+
     return false;
 }
 
@@ -123,42 +156,44 @@ public:
     {
 
         for (int i = 0; i < bodies.size(); i++)
-        {
-            bodies[i].color = GREEN;
+        {//x-> is short for (*x) .a
+         //* before a pointer dereferances it, getting the actual object it refers too 
+            //(*bodies[i]).color = GREEN;
+            bodies[i]->color = GREEN;
         }
         //updating collisions 
         for (int i = 0; i < bodies.size(); i++)
         {
             for (int j = i + 1; j < bodies.size(); j++)
             {
-                PhyscicsBody* bodyA = &bodies[i];
-                PhyscicsBody* bodyB = &bodies[j];
+                PhyscicsBody* bodyA = bodies[i];
+                PhyscicsBody* bodyB = bodies[j];
 
                 bool isOverLapping = false;
 
                 //Cirlce-Cirlce collision
                 //Circle A, Circle b
-                if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == CIRCLE)
+                if (bodyA->GetShape() == CIRCLE && bodyB->GetShape() == CIRCLE)
                 {
-                    isOverLapping = IsOverLappingCicleCircle(*bodyA, *bodyB);
-                    
-                
-                }
-                else if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == HALFPLANE)
-                { //cirlce- halfplane collision
-                    isOverLapping = IsOverLappingCirlceHalfPlane(*bodyA, *bodyB);
+                    isOverLapping = IsOverLappingCicleCircle((Circle*)bodyA, (Circle*)bodyB);
+
 
                 }
-                else if (bodyA->collider->GetShape() == CIRCLE && bodyB->collider->GetShape() == HALFPLANE)
+                else if (bodyA->GetShape() == CIRCLE && bodyB->GetShape() == HALFPLANE)
+                { //cirlce- halfplane collision
+                    isOverLapping = IsOverLappingCirlceHalfPlane((Circle*)bodyA, (HalfPlane*)bodyB);
+
+                }
+                else if (bodyA->GetShape() == HALFPLANE && bodyB->GetShape() == CIRCLE)
                 {
-                    isOverLapping = IsOverLappingCirlceHalfPlane(*bodyB, *bodyA);
+                    isOverLapping = IsOverLappingCirlceHalfPlane((Circle*)bodyB, (HalfPlane*)bodyA);
 
                 }
 
                 if (isOverLapping) 
                 {
-                    bodies[i].color = RED;
-                    bodies[j].color = RED;
+                    bodyA->color = RED;
+                    bodyB->color = RED;
                 }
 
             }
@@ -166,19 +201,19 @@ public:
     }
 
 
-    void Update() 
+    void Update() // decoloration + definition
     {
         //updating positions 
         for (int i = 0; i < bodies.size(); i++)
         {
             //PhyscicsBody body = bodies[i];
             //velocity is defind in pixels/seconds (we need pixels/frame)
-            bodies[i].position += bodies[i].velocity * FIXED_DELTA_TIME;
+            bodies[i]->position += bodies[i]->velocity * FIXED_DELTA_TIME;
             //acceleration is change in velocity over time, gravity is our acceleration in pixels/sec/sec (px/sec^2
-            bodies[i].velocity += gravity * bodies[i].gravityScale *  FIXED_DELTA_TIME;
+            bodies[i]->velocity += gravity * bodies[i]->gravityScale *  FIXED_DELTA_TIME;
 
             //apply drag to counteract velocity
-            bodies[i].velocity *= 1.0f - (bodies[i].drag * FIXED_DELTA_TIME);
+            bodies[i]->velocity *= 1.0f - (bodies[i]->drag * FIXED_DELTA_TIME);
 
         }
        
@@ -190,23 +225,31 @@ public:
     {
         for (int i = 0; i < bodies.size(); i++)
         {
-            // Todo 
+            bodies[i]->Draw();// use the polymorphic Draw funcition
         }
   
     }
 
-    void Add(PhyscicsBody body) {
+    void Add(PhyscicsBody* body) {
 
         bodies.push_back(body);
 
     }
+
+    
     
     void ClearOutOfBounds() 
     {
         for (auto it = bodies.begin(); it != bodies.end();)
         {
-            if (!bounds.Contains(it->position)) 
-            {
+            // it is a "iterator" which points to a element in the array.
+            // to access the element, dereferance the iterator with *it
+            // the element itself is a pointer, so to access position, we need to dereference that too 
+            // hence (*it)->position, which is short for (*(*it)).position
+            if (!bounds.Contains((*it)->position)) 
+            {   //if we don't delete before erasing the pointer, we leak memory
+                delete* it;// delete object the pointer points to 
+                //(delete is used on pointers, we dereferance iterator to get to the pointer to delete)
                 it = bodies.erase(it);
             }
 
@@ -218,7 +261,7 @@ public:
     }
 
 private:
-    std::vector<PhyscicsBody> bodies; // a contatianer for all PhysicsBody in the simulation
+    std::vector<PhyscicsBody*> bodies; // a contatianer for all PhysicsBody in the simulation
 };
 
 //PhyscicsBody bird;// = { Vector2{-1000, -1000}, Vector2{0,0} };
@@ -233,6 +276,7 @@ private:
  float LaunchAngleAdjustmentSpeed = 50.0f;
  float spawnDrag = 0.0f; // damping value to aply physics objects velocities 
  float SpawnRadius = 10.0f;
+ float HalfSpeedOrientation = -5.0f;
 
 
 int main()
@@ -246,18 +290,28 @@ int main()
     
     launchPosition = { 30, (float)(screenHeight - 50) };
     
-    PhyscicsBody target;
-    target.radius = 50;
-    target.position = { 900, (float)screenHeight - 200};
-    target.gravityScale = 00.0f;
-    sim.Add(target);
+    Circle* target = new Circle();//new keyword allocates memory for an object and returns pointers to it
+    target->radius = 50;
+    target->position = { 900, (float)screenHeight - 200};
+    target->gravityScale = 00.0f;
+    sim.Add((PhyscicsBody*) target);//& is a referance operator. &variable gets the address of the variable to make a pointer
+    // using "new" keyword also requires you to delete the object the pointer points to with "delete" or it will never be deallocated 
+    //allocated memory that is never deallocated is called a "memory leak" which causes your program to use more RAM for no reason
     
+    HalfPlane* ground = new HalfPlane();
+    ground->position = { 800, (float)screenHeight - 20 };
+    ground->setOrientation(HalfSpeedOrientation);
+    ground->gravityScale = 0.0f;
+    sim.Add(ground);
+
+
+
 
     while (!WindowShouldClose())
     {
 
         BeginDrawing();
-        ClearBackground(SKYBLUE);
+        ClearBackground(PURPLE);
         DrawText("Thomas Alves ID:101422210", 10, 780, 15, BLACK);
 
 
@@ -269,7 +323,10 @@ int main()
         GuiSlider(Rectangle{ 100, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
         GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
         GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
+        GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
+        GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfSpeedOrientation), &HalfSpeedOrientation, -180,180);
         
+        ground->setOrientation(HalfSpeedOrientation);
 
         if (IsKeyDown(KEY_UP)) {
             launchPosition.y -= LaunchAngleAdjustmentSpeed * GetFrameTime();
@@ -285,12 +342,12 @@ int main()
         //lab2 stuff
         if (IsKeyPressed(KEY_SPACE)) 
         {
-            PhyscicsBody birdToLaunch;
-            birdToLaunch.color = YELLOW;
-            birdToLaunch.radius = SpawnRadius;
-            birdToLaunch.position = launchPosition;
-            birdToLaunch.velocity = velocityPreview;
-            birdToLaunch.drag = spawnDrag;
+            Circle* birdToLaunch = new Circle();
+            birdToLaunch->color = YELLOW;
+            birdToLaunch->radius = SpawnRadius;
+            birdToLaunch->position = launchPosition;
+            birdToLaunch->velocity = velocityPreview;
+            birdToLaunch->drag = spawnDrag;
 
             sim.Add(birdToLaunch);
         }
