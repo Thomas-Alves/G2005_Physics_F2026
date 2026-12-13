@@ -96,15 +96,56 @@ private:
     Vector2 normal = { 0, -1 }; // must be normalized or other math thats assumes this will break
 };
 
-bool IsOverLappingCicleCircle(Circle* a, Circle* b)
+bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
 {
     Vector2 disp = b->position - a->position;
-    float dist = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
+    float dist = Vector2Length(disp);
     float radA = a->radius;
     float radB = b->radius;
 
     float sumRadius = radA + radB;
-    return dist < sumRadius * sumRadius; 
+    
+    float overLap = sumRadius - dist;// if dist < sumRadius then overlap is positve and we are overlapping
+    if (overLap > 0) 
+    {//mtv = min translation vector is the shortest vector we could move these circles so they do not overlap anymore 
+        Vector2 mtv = disp / dist * overLap;
+        b->position += mtv * 0.5;//* 0.5 = divide by 2
+        //a->position += mtv * -1.0f;   // what I thought of first before very simple explanation lol
+        a->position -= mtv * 0.5;
+        
+    }
+
+    return overLap > 0;
+}
+
+bool IsOverLappingCicleCircle(Circle* a, Circle* b)
+{
+    Vector2 disp = b->position - a->position;
+    float distSqr = Vector2LengthSqr(disp);// sqr = cheaper then sqroot so we repace from Vector2Length()
+    float radA = a->radius;
+    float radB = b->radius;
+
+    float sumRadius = radA + radB;
+    return distSqr <= sumRadius * sumRadius; 
+}
+
+bool ResolveCollisionCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
+{
+    Vector2 displacement = circle->position - halfplane->position;// from arbitrary point on the plan to the circle center
+    float distance = Vector2DotProduct(displacement, halfplane->GetNormal());
+
+    //radius - dot is the same as radis - distance, telling us how much overlap. If overlap > 0, we should move 
+    float overlap = circle->radius - distance;
+
+    if (overlap >= 0) 
+    {
+        //tramslate the circle by mtv 
+        Vector2 mtv = halfplane->GetNormal() * overlap;
+        circle->position += mtv;
+    }
+   
+    return overlap >= 0;
+
 }
 
 bool IsOverLappingCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
@@ -117,11 +158,8 @@ bool IsOverLappingCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
 
     Vector2 displacement = circle->position - halfplane->position;// from arbitrary point on the plan to the circle center
     float dot = Vector2DotProduct(displacement, halfplane->GetNormal());
-    return(dot < circle->radius);
+    return(dot <= circle->radius);
 
-
-
-    return false;
 }
 
 struct Bounds2D
@@ -175,18 +213,18 @@ public:
                 //Circle A, Circle b
                 if (bodyA->GetShape() == CIRCLE && bodyB->GetShape() == CIRCLE)
                 {
-                    isOverLapping = IsOverLappingCicleCircle((Circle*)bodyA, (Circle*)bodyB);
+                    isOverLapping = ResolveCollisionCircleCircle((Circle*)bodyA, (Circle*)bodyB);
 
 
                 }
                 else if (bodyA->GetShape() == CIRCLE && bodyB->GetShape() == HALFPLANE)
                 { //cirlce- halfplane collision
-                    isOverLapping = IsOverLappingCirlceHalfPlane((Circle*)bodyA, (HalfPlane*)bodyB);
+                    isOverLapping = ResolveCollisionCirlceHalfPlane((Circle*)bodyA, (HalfPlane*)bodyB);
 
                 }
                 else if (bodyA->GetShape() == HALFPLANE && bodyB->GetShape() == CIRCLE)
                 {
-                    isOverLapping = IsOverLappingCirlceHalfPlane((Circle*)bodyB, (HalfPlane*)bodyA);
+                    isOverLapping = ResolveCollisionCirlceHalfPlane((Circle*)bodyB, (HalfPlane*)bodyA);
 
                 }
 
@@ -276,7 +314,7 @@ private:
  float LaunchAngleAdjustmentSpeed = 50.0f;
  float spawnDrag = 0.0f; // damping value to aply physics objects velocities 
  float SpawnRadius = 10.0f;
- float HalfSpeedOrientation = -5.0f;
+ float HalfPlaneOrientation = -5.0f;
 
 
 int main()
@@ -300,7 +338,7 @@ int main()
     
     HalfPlane* ground = new HalfPlane();
     ground->position = { 800, (float)screenHeight - 20 };
-    ground->setOrientation(HalfSpeedOrientation);
+    ground->setOrientation(HalfPlaneOrientation);
     ground->gravityScale = 0.0f;
     sim.Add(ground);
 
@@ -324,9 +362,9 @@ int main()
         GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
         GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
         GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
-        GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfSpeedOrientation), &HalfSpeedOrientation, -180,180);
+        GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfPlaneOrientation), &HalfPlaneOrientation, -180,180);
         
-        ground->setOrientation(HalfSpeedOrientation);
+        ground->setOrientation(HalfPlaneOrientation);
 
         if (IsKeyDown(KEY_UP)) {
             launchPosition.y -= LaunchAngleAdjustmentSpeed * GetFrameTime();
