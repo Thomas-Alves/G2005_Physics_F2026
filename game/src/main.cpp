@@ -10,6 +10,22 @@ See documentation here: https://www.raylib.com/, and examples here: https://www.
 //4.If dot < radiuss then they over lap 
 
 
+//lab 6 and ungraded lab code list: 
+//applying friction in the code 
+//1. objects have mass
+//2. we can calculate net forces on each object each frame 
+//3. detect collosion, to know when to apply friction, and calculate a normal vector between surfaces 
+//4. determine coefficient of friction between objects
+//5. determine normal force between objects e.g: to oppose gravity (so we can do mass  * acceleration due to gravity)
+//6. determine relative motion between objects. Dynamic friction only applies in opposition to this motion.
+//   Static friction applies in opposition to force along the normal plane when objects are NOT moving relative to each other 
+//   in tha plane. 
+//7. use friction equation to determine magnitude of friction force(not direction) FrictionCoefficient * Fnoramal
+//8. the direction of friction force opposes relative velocity 
+//9. Combine direction of friction with magnitude, add it as a force to the net force of each object
+//10. Use net force acting on each object to determine any acceleration 
+
+
 //pointers ex: func(body* a, body* b){   a->position b->position} (they refer to the object not copy all the data) 
 //referances ex: func(body a, body b){  a.position b.postion} (they copy all of the data and my a new object) 
 
@@ -63,6 +79,8 @@ public:
     void Draw() override 
     {
         DrawCircleV(position, radius, color);
+        DrawLineEx(position, position + velocity, 1, RED);
+        
     }
 };
 
@@ -142,6 +160,12 @@ bool ResolveCollisionCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
         //tramslate the circle by mtv 
         Vector2 mtv = halfplane->GetNormal() * overlap;
         circle->position += mtv;
+
+        //draw normal vector on surface
+        //float forceOfGravityPerpendicular = 
+
+        Vector2 contactPoint = circle->position - halfplane->GetNormal() * circle->radius;
+        DrawLineEx(contactPoint, contactPoint + halfplane->GetNormal() * 100, 2, GREEN);
     }
    
     return overlap >= 0;
@@ -250,10 +274,16 @@ public:
             //acceleration is change in velocity over time, gravity is our acceleration in pixels/sec/sec (px/sec^2
             bodies[i]->velocity += gravity * bodies[i]->gravityScale *  FIXED_DELTA_TIME;
 
+
+
+            //drawing the gravity vector 
+            DrawLineEx(bodies[i]->position, bodies[i]->position + gravity * bodies[i]->gravityScale, 1, PURPLE);
+
             //apply drag to counteract velocity
             bodies[i]->velocity *= 1.0f - (bodies[i]->drag * FIXED_DELTA_TIME);
 
         }
+        
        
         CheckCollisions();
 
@@ -331,7 +361,7 @@ int main()
     Circle* target = new Circle();//new keyword allocates memory for an object and returns pointers to it
     target->radius = 50;
     target->position = { 900, (float)screenHeight - 200};
-    target->gravityScale = 00.0f;
+    target->gravityScale = 0.0f;
     sim.Add((PhyscicsBody*) target);//& is a referance operator. &variable gets the address of the variable to make a pointer
     // using "new" keyword also requires you to delete the object the pointer points to with "delete" or it will never be deallocated 
     //allocated memory that is never deallocated is called a "memory leak" which causes your program to use more RAM for no reason
@@ -349,7 +379,7 @@ int main()
     {
 
         BeginDrawing();
-        ClearBackground(PURPLE);
+        ClearBackground(LIGHTGRAY);
         DrawText("Thomas Alves ID:101422210", 10, 780, 15, BLACK);
 
 
