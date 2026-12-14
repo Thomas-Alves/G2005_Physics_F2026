@@ -58,6 +58,7 @@ public:
     float mass = 1.0f;
     float gravityScale = 1.0f;
     float drag = 0.0f;
+    float bounciness = 0.75f;//combined with other object to determine coefficient of restitution
     Color color = YELLOW;
     float radius = 10.0f;
     Vector2 netForce = Vector2{ 0, 0 };//current net force acting on this object, should be reset to 0 between frames
@@ -65,6 +66,13 @@ public:
    //pure virtual funcitons have a declaration without definition "not complete becasye of abract funcitons) 
     virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
     virtual void Draw() = 0; // inheriting classes must implement this function 
+
+    void ApplyImpluse(Vector2 impulse)
+    {//momentum = mass * velocity, change in momentum is impulse so velocity = impulse/mass 
+        velocity += impulse / mass;
+    }
+
+
 };
 
 
@@ -120,6 +128,8 @@ bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
 {
     Vector2 disp = b->position - a->position;
     float dist = Vector2Length(disp);
+    Vector2 normal = disp / dist;// points from a to be (relative to a)     (b) <---- (a)
+
     float radA = a->radius;
     float radB = b->radius;
 
@@ -133,6 +143,27 @@ bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
         //a->position += mtv * -1.0f;   // what I thought of first before very simple explanation lol
         a->position -= mtv * 0.5;
         
+
+        //collision 
+        Vector2 relativeVelocityAtoB = b->velocity - a->velocity;
+        float velocityAlongNormal = Vector2DotProduct(relativeVelocityAtoB, normal);
+        if (velocityAlongNormal < 0)  // b is approching a 
+        {
+            float coefficientRestitution = a->bounciness * b->bounciness;// combined makes the coefficient of restitution
+
+            float impluse = (1 + coefficientRestitution) * velocityAlongNormal * a->mass * b->mass / (a->mass + b->mass);
+
+            Vector2 impulseA = normal * impluse;
+            Vector2 impulseB = normal * -impluse;
+
+            a->ApplyImpluse(impulseA);
+            b->ApplyImpluse(impulseB);
+
+            //float velocityChangeRequired = -velocityAlongNormal * (1 + coefficientRestitution);
+            //float velocotyAlongtheNormalFinal = -velocotyAlongtheNormalFinal * coefficientRestitution;
+        }
+           
+
     }
 
     return overLap > 0;
@@ -335,10 +366,10 @@ public:
             DrawLineEx(bodies[i]->position, bodies[i]->position + forceOfGravity, 4, PURPLE);
 
         }
+        // 2. this is respinsible for the collisions detection and response, applying forces that depends on collision ex: friction/normal forces
+        CheckResolveCollisions();
 
-
-
-        //2. updating positions with kinematics, 
+        //3. updating positions with kinematics, 
         for (int i = 0; i < bodies.size(); i++)
         {
 
@@ -349,8 +380,8 @@ public:
 
         }
 
-        // 3. this is respinsible for the collisions detection and response, applying forces that depends on collision ex: friction/normal forces
-        CheckResolveCollisions();
+      
+        
         // 4. use net force to determine acceleration to apply this frame
         ApplyAcceleration();
     }
