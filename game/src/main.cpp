@@ -54,11 +54,13 @@ class PhyscicsBody
 public:
     Vector2 position = Vector2{ 0, 0 };
     Vector2 velocity = Vector2{ 0, 0 };
+    float stickiness = 0.5f; // combined with stickiness of other object to determine coefficent of frictions 
     float mass = 1.0f;
     float gravityScale = 1.0f;
     float drag = 0.0f;
     Color color = YELLOW;
     float radius = 10.0f;
+    Vector2 netForce = Vector2{ 0, 0 };//current net force acting on this object, should be reset to 0 between frames
 
    //pure virtual funcitons have a declaration without definition "not complete becasye of abract funcitons) 
     virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
@@ -79,7 +81,7 @@ public:
     void Draw() override 
     {
         DrawCircleV(position, radius, color);
-        DrawLineEx(position, position + velocity, 1, RED);
+        DrawLineEx(position, position + velocity, 1, RED);//drawing the velocity vector in red 
         
     }
 };
@@ -155,17 +157,53 @@ bool ResolveCollisionCirlceHalfPlane(Circle* circle, HalfPlane* halfplane)
     //radius - dot is the same as radis - distance, telling us how much overlap. If overlap > 0, we should move 
     float overlap = circle->radius - distance;
 
-    if (overlap >= 0) 
+    if (overlap >= 0) // collision
     {
         //tramslate the circle by mtv 
         Vector2 mtv = halfplane->GetNormal() * overlap;
         circle->position += mtv;
 
-        //draw normal vector on surface
+        
         //float forceOfGravityPerpendicular = 
+        //Vector2 contactPoint = circle->position - halfplane->GetNormal() * circle->radius;
+        
 
-        Vector2 contactPoint = circle->position - halfplane->GetNormal() * circle->radius;
-        DrawLineEx(contactPoint, contactPoint + halfplane->GetNormal() * 100, 2, GREEN);
+
+        //apply normal force 
+        float netForceDotNormal = Vector2DotProduct(circle->netForce, halfplane->GetNormal());
+        //net force pushing circleing to the surface
+        Vector2 netForceProjectedOntoNormal = halfplane->GetNormal() * netForceDotNormal; // < Cant do netForceDotNormal * helfPlane->GetNormal(); 
+        //the normal force stopping the circle from accelerating into the surface         // because nobody defined it in reverse lol but can change by 
+        Vector2 normalForce = netForceProjectedOntoNormal * -1.0f;                        // going into raymath.h ans maiking it
+        circle->netForce += normalForce; // adding to the net forces 
+
+        //draw normal vector on surface
+        DrawLineEx(circle->position, circle->position + normalForce, 4, GREEN); 
+
+        //apply friction force
+
+        //1. determine coefficient of friction between objects 
+        float coefficientFriction = circle->stickiness * halfplane->stickiness;
+
+        //2. use friction equation to determine magnitude of friciton force (not direction) FrictionCoefficient * Fnoramal
+        float frictionMagnitude = coefficientFriction * Vector2Length(normalForce);
+
+        //3 determine relative velocity or force between objects dynamic friction only applys in opposition to this velocity 
+        Vector2 relativeVelocityCircleHalfplane = circle->velocity - halfplane->velocity;
+
+        //4. the direction of friction force opposes relative velocity along the plane
+        Vector2 velocityInNormalDirection = halfplane->GetNormal() * Vector2DotProduct(relativeVelocityCircleHalfplane, halfplane->GetNormal());
+        Vector2 velocityAlongPlaneSurface = relativeVelocityCircleHalfplane - velocityInNormalDirection;
+
+        //5. combine direction of friction with magnitude, add it as a force to the net force of each object 
+        Vector2 frictionForce = Vector2Normalize(velocityAlongPlaneSurface) * -1 * frictionMagnitude;
+        circle->netForce += frictionForce;
+        //TODO: friction force should only apply enought to zero out accelaeration aloing this axis, not increase its magnitude
+        //limit the magnitude of friction force to the emagnitude of all net forces in the same axis as friction 
+
+
+        DrawLineEx(circle->position, circle->position + frictionForce, 4, ORANGE);
+
     }
    
     return overlap >= 0;
@@ -214,7 +252,7 @@ public:
     const float FIXED_DELTA_TIME = 1.0f / (float)TARGET_FPS;//fixed delta time veraible for physics simulations
 
 
-    void CheckCollisions()
+    void CheckResolveCollisions()
     {
 
         for (int i = 0; i < bodies.size(); i++)
@@ -262,32 +300,62 @@ public:
         }
     }
 
-
-    void Update() // decoloration + definition
+    void ApplyAcceleration()
     {
-        //updating positions 
+        //3. updating positions with kinematics, use net force to determine acceleration to apply this frame 
         for (int i = 0; i < bodies.size(); i++)
         {
+            //apply drag to counteract velocity
+            bodies[i]->velocity *= 1.0f - (bodies[i]->drag * FIXED_DELTA_TIME);
+
             //PhyscicsBody body = bodies[i];
             //velocity is defind in pixels/seconds (we need pixels/frame)
             bodies[i]->position += bodies[i]->velocity * FIXED_DELTA_TIME;
             //acceleration is change in velocity over time, gravity is our acceleration in pixels/sec/sec (px/sec^2
-            bodies[i]->velocity += gravity * bodies[i]->gravityScale *  FIXED_DELTA_TIME;
-
-
-
-            //drawing the gravity vector 
-            DrawLineEx(bodies[i]->position, bodies[i]->position + gravity * bodies[i]->gravityScale, 1, PURPLE);
-
-            //apply drag to counteract velocity
-            bodies[i]->velocity *= 1.0f - (bodies[i]->drag * FIXED_DELTA_TIME);
-
         }
-        
-       
-        CheckCollisions();
 
     }
+
+    void Update() // decoloration + definition
+    {
+        //every frame 
+        //// 1.reset net force variable every frame for all objects 
+        // 2. update position accoding to velocity 
+        // 3. resolve collisions and apply mtv to solid objects, apply forces ex: gravity, normal, friction
+        //4. apply acceleration from net forces
+
+        //1.
+        for (int i = 0; i < bodies.size(); i++) {
+
+            bodies[i]->netForce = Vector2{ 0, 0 };
+
+            Vector2 forceOfGravity = gravity * bodies[i]->mass * bodies[i]->gravityScale;// dont need gravity scale here just here n case we want to use it 
+            bodies[i]->netForce += forceOfGravity;
+            //drawing the gravity vector 
+            DrawLineEx(bodies[i]->position, bodies[i]->position + forceOfGravity, 4, PURPLE);
+
+        }
+
+
+
+        //2. updating positions with kinematics, 
+        for (int i = 0; i < bodies.size(); i++)
+        {
+
+            //Todo: use net force to determine change in veleocity, not just gravity 
+            //bodies[i]->velocity += gravity * bodies[i]->gravityScale *  FIXED_DELTA_TIME;
+            bodies[i]->velocity += bodies[i]->netForce / bodies[i]->mass * FIXED_DELTA_TIME;
+
+
+        }
+
+        // 3. this is respinsible for the collisions detection and response, applying forces that depends on collision ex: friction/normal forces
+        CheckResolveCollisions();
+        // 4. use net force to determine acceleration to apply this frame
+        ApplyAcceleration();
+    }
+
+    
 
     void Draw() 
     {
