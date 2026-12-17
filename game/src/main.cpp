@@ -10,6 +10,10 @@ See documentation here: https://www.raylib.com/, and examples here: https://www.
 //4.If dot < radiuss then they over lap 
 
 
+//pointers ex: func(body* a, body* b){   a->position b->position} (they refer to the object not copy all the data) 
+//referances ex: func(body a, body b){  a.position b.postion} (they copy all of the data and my a new object) 
+
+
 //lab 6 and ungraded lab code list: 
 //applying friction in the code 
 //1. objects have mass
@@ -25,9 +29,37 @@ See documentation here: https://www.raylib.com/, and examples here: https://www.
 //9. Combine direction of friction with magnitude, add it as a force to the net force of each object
 //10. Use net force acting on each object to determine any acceleration 
 
+//AABB = axis allined bounding box (doesnt rotate) 
+/*
+    topleft = postion - width / 2, height / 2
+    bottomrigth = position + width / 2 , height / 2
 
-//pointers ex: func(body* a, body* b){   a->position b->position} (they refer to the object not copy all the data) 
-//referances ex: func(body a, body b){  a.position b.postion} (they copy all of the data and my a new object) 
+    -find if they overlap x AND y       these overlap on x if (AABB2-min.x > AABB1-min.x && AABB2-min.x < AABB1-max.x) ||
+    -detection = overlap                                       AABB2-max.x > AABB1-max.x && AABB2-min.x< AABB1-max.x)
+                   AABB2-min.x|--------------------|AABB-max.x
+    AABB1-min.x |-----------------| AABB1-max.x                      (using same techneic for Y)
+                               ^(COMPARE)
+   AABB1-min.x = position.x - width/2
+   AABB1-max.x = position.x + width/2               (id overlapX && overlapY then colliding)
+   AABB2-min.x = position.x - width/2
+   AABB2-max.x = position.x + width/2
+
+   overlapx = AABB2min.x - AABB1-max.x 
+   (positve when AABB2xmin is to the left of AABB1xmax) 
+   if overlapX is negative then no overlap and or if overlapX > width then no overlap
+
+   If(overlapX < width && overlapX > 0) then colliding
+
+   ------------------------------------------------------------
+   circle - AABB 
+
+   CirlceCenter is inside AABB bounds then they collide
+   clampedPos = Clamp(CirlceCenter, AABBmin, AABBmax)
+  
+*/
+
+
+
 
 #include "raylib.h"
 #include "raymath.h"
@@ -45,7 +77,7 @@ int screenWidth = 1200;
 
 enum ColliderShape 
 {
-    CIRCLE, HALFPLANE
+    CIRCLE, HALFPLANE, BLOCK
 };
 
 //bird (class to hold postion and veloctiy state (lab2) 
@@ -61,59 +93,78 @@ public:
     float bounciness = 0.75f;//combined with other object to determine coefficient of restitution
     Color color = YELLOW;
     float radius = 10.0f;
+    float width = 100.0;
+    float height = 50.0;
     Vector2 netForce = Vector2{ 0, 0 };//current net force acting on this object, should be reset to 0 between frames
 
-   //pure virtual funcitons have a declaration without definition "not complete becasye of abract funcitons) 
-    virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
-    virtual void Draw() = 0; // inheriting classes must implement this function 
 
-    void ApplyImpluse(Vector2 impulse)
-    {//momentum = mass * velocity, change in momentum is impulse so velocity = impulse/mass 
-        velocity += impulse / mass;
-    }
+//pure virtual funcitons have a declaration without definition "not complete becasye of abract funcitons) 
+virtual ColliderShape GetShape() = 0; // pure virtual function or "abstract" function to use polymorphism
+virtual void Draw() = 0; // inheriting classes must implement this function 
+
+void ApplyImpluse(Vector2 impulse)
+{//momentum = mass * velocity, change in momentum is impulse so velocity = impulse/mass 
+    velocity += impulse / mass;
+}
 
 
 };
+
+
+class AABB : public PhyscicsBody {
+
+
+    ColliderShape GetShape() {
+        return BLOCK;
+    }
+
+    void Draw() override
+    {
+        DrawRectangle(position.x - width / 2 , position.y - height / 2, width, height, color);
+    }
+
+};
+
 
 
 class Circle : public PhyscicsBody
 {
 public:
     float radius;
-    
-    ColliderShape GetShape() override 
+
+    ColliderShape GetShape() override
     {
         return CIRCLE;
     }
 
-    void Draw() override 
+    void Draw() override
     {
         DrawCircleV(position, radius, color);
         DrawLineEx(position, position + velocity, 1, RED);//drawing the velocity vector in red 
-        
+
     }
 };
 
 class HalfPlane : public PhyscicsBody
 {
 public:
-    Vector2 GetNormal() 
+    Vector2 GetNormal()
     {
         return normal;
     }
 
-    void setOrientation(float angleDegrees) 
+    void setOrientation(float angleDegrees)
     {
         Vector2 baseNormal = { 0, -1 };
         normal = Vector2Rotate(baseNormal, angleDegrees * DEG2RAD);
-            
+
     }
 
     ColliderShape GetShape() override
     {
         return HALFPLANE;
     }
-    
+
     void Draw() override
     {
         Vector2 perpendicular = Vector2Rotate(normal, 90.0f * DEG2RAD);//rotate normal for the perpendicular line 
@@ -123,6 +174,38 @@ public:
 private:
     Vector2 normal = { 0, -1 }; // must be normalized or other math thats assumes this will break
 };
+
+//
+//bool ResolveCollisionAABBAABB(Block* a, Block* b) {
+//    Vector2 aMin = a->GetMin(a);
+//
+//
+//
+//}
+
+bool AABBAABB(const AABB* aabb1, const AABB* aabb2) {
+
+    float aabb1MinX = aabb1->position.x - aabb1->width / 2;
+    float aabb1MaxX = aabb1->position.x + aabb1->width / 2;
+    float aabb1MinY = aabb1->position.y - aabb1->height / 2;
+    float aabb1MaxY = aabb1->position.y + aabb1->height / 2;
+
+    float aabb2MinX = aabb2->position.x - aabb2->width / 2;
+    float aabb2MaxX = aabb2->position.x + aabb2->width / 2;
+    float aabb2MinY = aabb2->position.y - aabb2->height / 2;
+    float aabb2MaxY = aabb2->position.y + aabb2->height / 2;
+
+
+    bool overlapX = aabb1MinX < aabb2MaxX && aabb1MaxX > aabb2MinX;
+
+    bool overlapY = aabb1MinY < aabb2MaxY && aabb1MaxY > aabb2MinY;
+    
+
+
+    return overlapX && overlapY;
+   
+          
+}
 
 bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
 {
@@ -320,7 +403,13 @@ public:
                     isOverLapping = ResolveCollisionCirlceHalfPlane((Circle*)bodyB, (HalfPlane*)bodyA);
 
                 }
+                else if (bodyA->GetShape() == BLOCK && bodyB->GetShape() == BLOCK) 
+                {
+                    isOverLapping = AABBAABB((AABB*)bodyA, (AABB*)bodyB);
 
+                    
+                }
+               
                 if (isOverLapping) 
                 {
                     bodyA->color = RED;
@@ -472,6 +561,15 @@ int main()
     sim.Add(ground);
 
 
+    AABB* block = new AABB();
+    block->position = { 500, (float)screenHeight - 300 };
+    block->gravityScale = 0.0f;
+    sim.Add(block);
+    
+
+
+
+
 
 
     while (!WindowShouldClose())
@@ -509,14 +607,21 @@ int main()
         //lab2 stuff
         if (IsKeyPressed(KEY_SPACE)) 
         {
-            Circle* birdToLaunch = new Circle();
-            birdToLaunch->color = YELLOW;
-            birdToLaunch->radius = SpawnRadius;
-            birdToLaunch->position = launchPosition;
-            birdToLaunch->velocity = velocityPreview;
-            birdToLaunch->drag = spawnDrag;
+            //Circle* birdToLaunch = new Circle();
+            //birdToLaunch->color = YELLOW;
+            //birdToLaunch->radius = SpawnRadius;
+            //birdToLaunch->position = launchPosition;
+            //birdToLaunch->velocity = velocityPreview;
+            //birdToLaunch->drag = spawnDrag;
 
-            sim.Add(birdToLaunch);
+            //sim.Add(birdToLaunch);
+
+            AABB* blocktolaunch = new AABB();
+            blocktolaunch->color = BLUE;
+            blocktolaunch->position = launchPosition;
+            blocktolaunch->drag = spawnDrag;
+            blocktolaunch->velocity = velocityPreview;
+            sim.Add(blocktolaunch);
         }
 
         sim.Update();
