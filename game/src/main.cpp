@@ -95,6 +95,7 @@ public:
     float radius = 10.0f;
     float width = 100.0;
     float height = 50.0;
+    bool isStatic = false;
     Vector2 netForce = Vector2{ 0, 0 };//current net force acting on this object, should be reset to 0 between frames
 
 
@@ -175,37 +176,197 @@ private:
     Vector2 normal = { 0, -1 }; // must be normalized or other math thats assumes this will break
 };
 
-//
-//bool ResolveCollisionAABBAABB(Block* a, Block* b) {
-//    Vector2 aMin = a->GetMin(a);
-//
-//
-//
-//}
-
-bool AABBAABB(const AABB* aabb1, const AABB* aabb2) {
+bool AABBAABB(AABB* aabb1, AABB* aabb2) {
 
     float aabb1MinX = aabb1->position.x - aabb1->width / 2;
     float aabb1MaxX = aabb1->position.x + aabb1->width / 2;
-    float aabb1MinY = aabb1->position.y - aabb1->height / 2;
+    float aabb1MinY = aabb1->position.y - aabb1->height / 2;        // mina and max positions for the y and x of the aabb1
     float aabb1MaxY = aabb1->position.y + aabb1->height / 2;
 
     float aabb2MinX = aabb2->position.x - aabb2->width / 2;
-    float aabb2MaxX = aabb2->position.x + aabb2->width / 2;
+    float aabb2MaxX = aabb2->position.x + aabb2->width / 2;       // min and max positions for the x and y of the aabb2
     float aabb2MinY = aabb2->position.y - aabb2->height / 2;
     float aabb2MaxY = aabb2->position.y + aabb2->height / 2;
-
-
-    bool overlapX = aabb1MinX < aabb2MaxX && aabb1MaxX > aabb2MinX;
-
-    bool overlapY = aabb1MinY < aabb2MaxY && aabb1MaxY > aabb2MinY;
     
+    //getting the overlap for x and y 
+    float overlapX = fminf(aabb1MaxX, aabb2MaxX) - fmaxf(aabb1MinX, aabb2MinX);
+    float overlapY = fminf(aabb1MaxY, aabb2MaxY) - fmaxf(aabb1MinY, aabb2MinY);
 
+    
+    //if overlapX or overlapY os 0 or less then this function is false
+    if (overlapX <= 0 || overlapY <= 0) 
+    {
+        return false;
+    }
 
-    return overlapX && overlapY;
-   
-          
+    Vector2 normal = { 0,0 };//creating normal vector 
+
+    if (overlapX < overlapY)// if overlap is less then overlap y then the normal is on the x if not then its on the y
+    {
+        normal.x = (aabb2->position.x > aabb1->position.x) ? 1.0f : -1.0f;
+    }
+    else 
+    {
+        normal.y = (aabb2->position.y > aabb1->position.y) ? 1.0f : -1.0f;
+    }
+
+    float overlap = (overlapX < overlapY) ? overlapX : overlapY;  // gets the smallest overlap of the two for it to be in our overlap variable
+    Vector2 mtv = normal * overlap; // creating our mtv vector 
+
+    float inverseMass1 = aabb1->isStatic ? 0.0f : 1.0f / aabb1->mass;// gets our inverse mass for calculating how mush an object should be move depending on its mass
+    float inverseMass2 = aabb2->isStatic ? 0.0f : 1.0f / aabb2->mass;// also helps for our static mass not to move on impact (bottom blocks)
+
+    float inverseMassSum = inverseMass1 + inverseMass2;// sum of the inverse mass 
+
+    if (inverseMassSum > 0)// if the sum of the inverse mass is greater then 0 then it sets both blocks there position away from eachother with there mass included 
+    {
+        aabb1->position -= mtv * (inverseMass1 / inverseMassSum);
+        aabb2->position += mtv * (inverseMass2 / inverseMassSum);
+    }
+
+    Vector2 relVelocity = aabb2->velocity - aabb1->velocity; // relative velocity vector 
+
+    float velAlongNormal = Vector2DotProduct(relVelocity, normal); // using dot product to get our velocity along the desired normal 
+    
+    // if the objects are moving towards eachothr and there not a static mass 
+    if (velAlongNormal < 0 && inverseMassSum > 0)
+    {
+        float rest = (aabb1->bounciness * aabb2->bounciness);// calculates our restition (bounciness of the objects)
+
+        float impluse = (1 + rest) * velAlongNormal / inverseMassSum;// create the impulse variable for checing how strong things are for the collision to bounce off 
+        //impuse for both objects 
+        Vector2 impulseA = normal * impluse;
+        Vector2 impulseB = normal * -impluse;
+        //if there not a static object then apply the impuls to the object 
+        if (!aabb1->isStatic)
+        {
+            aabb1->ApplyImpluse(impulseA);
+        }
+
+        if (!aabb2->isStatic)
+        {
+            aabb2->ApplyImpluse(impulseB);
+        }
+    }
+    /*bool overlapX = aabb1MinX < aabb2MaxX && aabb1MaxX > aabb2MinX;
+
+    bool overlapY = aabb1MinY < aabb2MaxY && aabb1MaxY > aabb2MinY;*/
+     return true;
 }
+
+
+bool ResolveCollisionAABBCircle(AABB* aabb, Circle* circle)
+{
+   // gets the min and max for the aabb obect 
+    float minX = aabb->position.x - aabb->width / 2;
+    float maxX = aabb->position.x + aabb->width / 2;
+    float minY = aabb->position.y - aabb->height / 2;
+    float maxY = aabb->position.y + aabb->height / 2;
+
+    // gets the closet point on the block to the circles center using clamp 
+    Vector2 closestPoint =
+    { //clampedPos = Clamp(CirlceCenter, AABBmin, AABBmax)
+        Clamp(circle->position.x, minX, maxX),
+        Clamp(circle->position.y, minY, maxY)
+    };
+
+    //gets displacement and the distance of the aabb - cirlce 
+    Vector2 displacement = circle->position - closestPoint;
+    float distance = Vector2Length(displacement);
+
+    
+    if (distance >= circle->radius)// if the distance grater than or = to the radius then return false
+    {
+        return false;
+    }
+    // varibles for the normal and overlap of the collisions and object
+    Vector2 normal = { 0, 0 };
+    float overlap = 0.0f;
+
+    // if the distance is greater the 0 (if the circle is outside the block)
+    if (distance > 0)
+    {// get the normal and the overlap 
+        normal = displacement / distance;
+        overlap = circle->radius - distance;
+    }
+    else// if its inside 
+    {
+       // get the distance of each postion on the block 
+        float leftDistance = circle->position.x - minX;
+        float rightDistance = maxX - circle->position.x;
+        float topDistance = circle->position.y - minY;
+        float bottomDistance = maxY - circle->position.y;
+        // almost always goiung to be the left side of the block so I just set deualt smallest distance to the left
+        float smallestDistance = leftDistance;
+        // so normal is to the left as well by defualt 
+        normal = { -1, 0 };
+        //checks weather its on the right if it is then we use those veriables instead (same goes for the over if statements)
+        if (rightDistance < smallestDistance)
+        {
+            smallestDistance = rightDistance;
+            normal = { 1, 0 };
+        }
+
+        if (topDistance < smallestDistance)
+        {
+            smallestDistance = topDistance;
+            normal = { 0, -1 };
+        }
+
+        if (bottomDistance < smallestDistance)
+        {
+            smallestDistance = bottomDistance;
+            normal = { 0, 1 };
+        }
+        // get our overlap 
+        overlap = circle->radius + smallestDistance;
+    }
+
+    // get our mtv 
+    Vector2 mtv = normal * overlap;
+
+    //getting the inverse for our aabb and circle 
+    float inverseMassA = aabb->isStatic ? 0.0f : 1.0f / aabb->mass;
+    float inverseMassB = circle->isStatic ? 0.0f : 1.0f / circle->mass;
+
+    float inverseMassSum = inverseMassA + inverseMassB;// sum of our inverse 
+
+   // if the inverse sum is greater then 0( if one object is static) then moves them  
+    if (inverseMassSum > 0)
+    {
+        aabb->position -= mtv * (inverseMassA / inverseMassSum);
+        circle->position += mtv * (inverseMassB / inverseMassSum);
+    }
+
+    //realative velocity of the circle and aabb 
+    Vector2 relativeVelocity = circle->velocity - aabb->velocity;
+    // our velocity along the normal(velocty of the dircetion we want) using the dot  prduct of relvelo and normal 
+    float velocityAlongNormal = Vector2DotProduct(relativeVelocity, normal);
+
+   // if the VAN < 0 and both are not static then we can apply imuple
+    if (velocityAlongNormal < 0 && inverseMassSum > 0)
+    {
+        float restitution = aabb->bounciness * circle->bounciness;// gets our bounciness from both and creates our rest variable
+
+        // gets the strength of how much they should move away from eachother 
+        float impulseMagnitude = -(1.0f + restitution) * velocityAlongNormal / inverseMassSum; 
+
+        Vector2 impulse = normal * impulseMagnitude; //gets the impules for both objects 
+        //if they are not static then apply impulse 
+        if (!aabb->isStatic)
+        {
+            aabb->ApplyImpluse(impulse * -1.0f);
+        }
+        //if they are not static then apply impulse 
+        if (!circle->isStatic)
+        {
+            circle->ApplyImpluse(impulse);
+        }    
+    }
+
+    return true;
+}
+
 
 bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
 {
@@ -409,6 +570,25 @@ public:
 
                     
                 }
+                // AABB - Circle collision
+                else if (bodyA->GetShape() == BLOCK &&
+                    bodyB->GetShape() == CIRCLE)
+                {
+                    isOverLapping = ResolveCollisionAABBCircle(
+                        (AABB*)bodyA,
+                        (Circle*)bodyB
+                    );
+                }
+
+                // Circle - AABB collision
+                else if (bodyA->GetShape() == CIRCLE &&
+                    bodyB->GetShape() == BLOCK)
+                {
+                    isOverLapping = ResolveCollisionAABBCircle(
+                        (AABB*)bodyB,
+                        (Circle*)bodyA
+                    );
+                }
                
                 if (isOverLapping) 
                 {
@@ -445,8 +625,8 @@ public:
         //4. apply acceleration from net forces
 
         //1.
-        for (int i = 0; i < bodies.size(); i++) {
-
+        for (int i = 0; i < bodies.size(); i++) 
+        {
             bodies[i]->netForce = Vector2{ 0, 0 };
 
             Vector2 forceOfGravity = gravity * bodies[i]->mass * bodies[i]->gravityScale;// dont need gravity scale here just here n case we want to use it 
@@ -545,16 +725,16 @@ int main()
     //birdPosition = { 30, (float)(screenHeight - 50) };
     
     launchPosition = { 30, (float)(screenHeight - 50) };
-    
-    Circle* target = new Circle();//new keyword allocates memory for an object and returns pointers to it
-    target->radius = 50;
-    target->position = { 900, (float)screenHeight - 200};
-    target->gravityScale = 0.0f;
-    sim.Add((PhyscicsBody*) target);//& is a referance operator. &variable gets the address of the variable to make a pointer
+    //
+    //Circle* target = new Circle();//new keyword allocates memory for an object and returns pointers to it
+    //target->radius = 50;
+    //target->position = { 900, (float)screenHeight - 200};
+    //target->gravityScale = 0.0f;
+    //sim.Add((PhyscicsBody*) target);//& is a referance operator. &variable gets the address of the variable to make a pointer
     // using "new" keyword also requires you to delete the object the pointer points to with "delete" or it will never be deallocated 
     //allocated memory that is never deallocated is called a "memory leak" which causes your program to use more RAM for no reason
     
-    HalfPlane* ground = new HalfPlane();
+   /* HalfPlane* ground = new HalfPlane();
     ground->position = { 800, (float)screenHeight - 20 };
     ground->setOrientation(HalfPlaneOrientation);
     ground->gravityScale = 0.0f;
@@ -564,7 +744,33 @@ int main()
     AABB* block = new AABB();
     block->position = { 500, (float)screenHeight - 300 };
     block->gravityScale = 0.0f;
-    sim.Add(block);
+    sim.Add(block);*/
+    AABB* bottomBlock = new AABB();
+    bottomBlock->position = { 600, (float)screenHeight - 30};
+    bottomBlock->isStatic = true;
+    bottomBlock->gravityScale = 0.0f;
+    bottomBlock->width = 1200;
+    bottomBlock->height = 50;
+    sim.Add(bottomBlock);
+
+
+    
+    AABB* bottom = new AABB();
+    bottom->position = { 800, 700 };
+    bottom->mass = 10.0f;
+    sim.Add(bottom);
+
+   
+    AABB* middle = new AABB();
+    middle->position = { 800, 650 };
+    middle->mass = 10.0f;
+    sim.Add(middle);
+
+   
+    AABB* top = new AABB();
+    top->position = { 800, 600 };
+    top->mass = 10.0f;
+    sim.Add(top);
     
 
 
@@ -588,10 +794,10 @@ int main()
         GuiSlider(Rectangle{ 100, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
         GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
         GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
-        GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
+        //GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
         GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfPlaneOrientation), &HalfPlaneOrientation, -180,180);
         
-        ground->setOrientation(HalfPlaneOrientation);
+        //ground->setOrientation(HalfPlaneOrientation);
 
         if (IsKeyDown(KEY_UP)) {
             launchPosition.y -= LaunchAngleAdjustmentSpeed * GetFrameTime();
@@ -607,21 +813,21 @@ int main()
         //lab2 stuff
         if (IsKeyPressed(KEY_SPACE)) 
         {
-            //Circle* birdToLaunch = new Circle();
-            //birdToLaunch->color = YELLOW;
-            //birdToLaunch->radius = SpawnRadius;
-            //birdToLaunch->position = launchPosition;
-            //birdToLaunch->velocity = velocityPreview;
-            //birdToLaunch->drag = spawnDrag;
+            Circle* birdToLaunch = new Circle();
+            birdToLaunch->color = YELLOW;
+            birdToLaunch->radius = SpawnRadius;
+            birdToLaunch->position = launchPosition;
+            birdToLaunch->velocity = velocityPreview;
+            birdToLaunch->drag = spawnDrag;
+            sim.Add(birdToLaunch);
 
-            //sim.Add(birdToLaunch);
-
-            AABB* blocktolaunch = new AABB();
+            /*AABB* blocktolaunch = new AABB();
             blocktolaunch->color = BLUE;
             blocktolaunch->position = launchPosition;
             blocktolaunch->drag = spawnDrag;
             blocktolaunch->velocity = velocityPreview;
-            sim.Add(blocktolaunch);
+            blocktolaunch->mass = 10;
+            sim.Add(blocktolaunch);*/
         }
 
         sim.Update();
