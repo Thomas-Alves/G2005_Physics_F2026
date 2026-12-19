@@ -1,6 +1,6 @@
 ﻿  main.cpp
-C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(124,80): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
-C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(124,73): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
-C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(124,59): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
-C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(124,34): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
+C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(129,80): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
+C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(129,73): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
+C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(129,59): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
+C:\Game2005-F2026\G2005_Physics_F2026\game\src\main.cpp(129,34): warning C4244: 'argument': conversion from 'float' to 'int', possible loss of data
   physics-1.vcxproj -> C:\Game2005-F2026\G2005_Physics_F2026\bin\Debug\physics-1.exe

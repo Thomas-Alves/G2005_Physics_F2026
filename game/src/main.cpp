@@ -80,6 +80,11 @@ enum ColliderShape
     CIRCLE, HALFPLANE, BLOCK
 };
 
+enum BirdType
+{
+    CIRCLE_BIRD, BLOCK_BIRD
+};
+
 //bird (class to hold postion and veloctiy state (lab2) 
 class PhyscicsBody
 {
@@ -91,10 +96,10 @@ public:
     float gravityScale = 1.0f;
     float drag = 0.0f;
     float bounciness = 0.75f;//combined with other object to determine coefficient of restitution
-    Color color = YELLOW;
+    Color color = RED;
     float radius = 10.0f;
-    float width = 100.0;
-    float height = 50.0;
+    float width = 50.0;
+    float height = 100.0;
     bool isStatic = false;
     Vector2 netForce = Vector2{ 0, 0 };//current net force acting on this object, should be reset to 0 between frames
 
@@ -122,6 +127,8 @@ class AABB : public PhyscicsBody {
     void Draw() override
     {
         DrawRectangle(position.x - width / 2 , position.y - height / 2, width, height, color);
+
+        DrawLineEx(position, position + velocity, 1, RED);
     }
 
 };
@@ -132,6 +139,25 @@ class Circle : public PhyscicsBody
 {
 public:
     float radius;
+
+    ColliderShape GetShape() override
+    {
+        return CIRCLE;
+    }
+
+    void Draw() override
+    {
+        DrawCircleV(position, radius, color);
+        DrawLineEx(position, position + velocity, 1, RED);//drawing the velocity vector in red 
+
+    }
+};
+
+class CirclePig : public PhyscicsBody
+{
+public:
+    float radius;
+    float pigToughness;
 
     ColliderShape GetShape() override
     {
@@ -406,8 +432,6 @@ bool ResolveCollisionCircleCircle(Circle* a, Circle* b)
             //float velocityChangeRequired = -velocityAlongNormal * (1 + coefficientRestitution);
             //float velocotyAlongtheNormalFinal = -velocotyAlongtheNormalFinal * coefficientRestitution;
         }
-           
-
     }
 
     return overLap > 0;
@@ -534,7 +558,7 @@ public:
         {//x-> is short for (*x) .a
          //* before a pointer dereferances it, getting the actual object it refers too 
             //(*bodies[i]).color = GREEN;
-            bodies[i]->color = GREEN;
+            //bodies[i]->color = GREEN;
         }
         //updating collisions 
         for (int i = 0; i < bodies.size(); i++)
@@ -570,30 +594,21 @@ public:
 
                     
                 }
-                // AABB - Circle collision
-                else if (bodyA->GetShape() == BLOCK &&
-                    bodyB->GetShape() == CIRCLE)
+                else if (bodyA->GetShape() == BLOCK && bodyB->GetShape() == CIRCLE)// block - cicle 
                 {
-                    isOverLapping = ResolveCollisionAABBCircle(
-                        (AABB*)bodyA,
-                        (Circle*)bodyB
-                    );
-                }
+                    isOverLapping = ResolveCollisionAABBCircle((AABB*)bodyA, (Circle*)bodyB);
 
-                // Circle - AABB collision
-                else if (bodyA->GetShape() == CIRCLE &&
-                    bodyB->GetShape() == BLOCK)
+                }
+                else if (bodyA->GetShape() == CIRCLE && bodyB->GetShape() == BLOCK)//cirlce - block
                 {
-                    isOverLapping = ResolveCollisionAABBCircle(
-                        (AABB*)bodyB,
-                        (Circle*)bodyA
-                    );
+                    isOverLapping = ResolveCollisionAABBCircle((AABB*)bodyB, (Circle*)bodyA);
+
                 }
                
                 if (isOverLapping) 
                 {
-                    bodyA->color = RED;
-                    bodyB->color = RED;
+                    /*bodyA->color = RED;
+                    bodyB->color = RED;*/
                 }
 
             }
@@ -700,20 +715,70 @@ private:
     std::vector<PhyscicsBody*> bodies; // a contatianer for all PhysicsBody in the simulation
 };
 
+PhyscicsBody* CreateBird(BirdType type, Vector2 position) // creating the birds to shoot in the sim 
+{
+    if (type == CIRCLE_BIRD)
+    {
+        Circle* bird = new Circle();// creating bird for launching
+        bird->position = position;
+        bird->radius = 15;
+        bird->mass = 1.0f;
+        bird->color = RED;
+        bird->gravityScale = 1.0f;
+        bird->bounciness = 0.75f;
+
+        return bird;
+    }
+    else
+    {
+        AABB* bird = new AABB();// creating block bird for launching
+        bird->position = position;
+        bird->width = 30;
+        bird->height = 30;
+        bird->mass = 2.0f;
+        bird->color = BLUE;
+        bird->gravityScale = 1.0f;
+        bird->bounciness = 0.75f;
+
+        return bird;
+    }
+}
+
+bool IsMouseOverBird(PhyscicsBody* bird, Vector2 mousePosition)// checks for if mouse is over the cirlce bird or the block for it to be able to drag it 
+{
+    if (bird->GetShape() == CIRCLE)// if its the circle 
+    {
+        Circle* circle = (Circle*)bird;
+
+        return CheckCollisionPointCircle(mousePosition, circle->position,circle->radius);
+    }
+    else// if its the block 
+    {
+        AABB* block = (AABB*)bird;
+        Rectangle birdRectangle = {block->position.x - block->width / 2,block->position.y - block->height / 2, block->width, block->height};
+
+
+        return CheckCollisionPointRec(mousePosition, birdRectangle);
+    }
+}
 //PhyscicsBody bird;// = { Vector2{-1000, -1000}, Vector2{0,0} };
  PhysicsSimulation sim;
  float margin = 0;
  
- 
  //launch, speed, angle
- Vector2 launchPosition;
+ Vector2 launchPosition = { 150, 600 };
  float launchSpeed = 100.0f;
  float launchAngle = 0.0f;
  float LaunchAngleAdjustmentSpeed = 50.0f;
  float spawnDrag = 0.0f; // damping value to aply physics objects velocities 
  float SpawnRadius = 10.0f;
  float HalfPlaneOrientation = -5.0f;
+ bool isDragging = false;
+ float launchPower = 5.0f;
+ float maxPullDistance = 120.0f;
 
+ BirdType currentBirdType = CIRCLE_BIRD;
+ PhyscicsBody* BirdOnSlingShot = nullptr;
 
 int main()
 {
@@ -723,8 +788,9 @@ int main()
     InitWindow(screenWidth, screenHeight," lab 1- game2005");
     SetTargetFPS(TARGET_FPS);
     //birdPosition = { 30, (float)(screenHeight - 50) };
-    
-    launchPosition = { 30, (float)(screenHeight - 50) };
+    launchPosition = launchPosition;
+    BirdOnSlingShot = CreateBird(currentBirdType, launchPosition);
+    //launchPosition = { 30, (float)(screenHeight - 50) };
     //
     //Circle* target = new Circle();//new keyword allocates memory for an object and returns pointers to it
     //target->radius = 50;
@@ -740,7 +806,6 @@ int main()
     ground->gravityScale = 0.0f;
     sim.Add(ground);
 
-
     AABB* block = new AABB();
     block->position = { 500, (float)screenHeight - 300 };
     block->gravityScale = 0.0f;
@@ -751,31 +816,68 @@ int main()
     bottomBlock->gravityScale = 0.0f;
     bottomBlock->width = 1200;
     bottomBlock->height = 50;
+    bottomBlock->color = BLACK;
     sim.Add(bottomBlock);
 
 
-    
-    AABB* bottom = new AABB();
-    bottom->position = { 800, 700 };
-    bottom->mass = 10.0f;
-    sim.Add(bottom);
+   //---------------pillars boxes-------------- 
+    AABB* top = new AABB();
+    top->position = {700, 700};
+    top->mass = 10.0f;
+    sim.Add(top);
 
-   
     AABB* middle = new AABB();
-    middle->position = { 800, 650 };
+    middle->position = { 700, 600 };
     middle->mass = 10.0f;
     sim.Add(middle);
 
-   
-    AABB* top = new AABB();
-    top->position = { 800, 600 };
-    top->mass = 10.0f;
-    sim.Add(top);
-    
+    AABB* bottom = new AABB();
+    bottom->position = { 700, 500 };
+    bottom->mass = 10.0f;
+    sim.Add(bottom);
 
+    AABB* righttop = new AABB();
+    righttop->position = {1000, 700};
+    righttop->mass = 10.0f;
+    sim.Add(righttop);
 
+    AABB* rightmiddle = new AABB();
+    rightmiddle->position = { 1000, 600 };
+    rightmiddle->mass = 10.0f;
+    sim.Add(rightmiddle);
 
+    AABB* rightbottom = new AABB();
+    rightbottom->position = { 1000, 500 };
+    rightbottom->mass = 10.0f;
+    sim.Add(rightbottom);
+   //----------roof---------------------- 
+    AABB* roof = new AABB();
+    roof->position = { 850, 450 };
+    roof->mass = 10.0f;
+    roof->height = 40;
+    roof->width = 400;
+    sim.Add(roof);
+    //-------------------pigs------------------------------
+    CirclePig* pig = new CirclePig();
+    pig->position = { 780, 750 };
+    pig->radius = 40;
+    pig->color = GREEN;
+    pig->mass = 5;
+    sim.Add(pig);
 
+    CirclePig* rightpig = new CirclePig();
+    rightpig->position = { 920, 750 };
+    rightpig->radius = 40;
+    rightpig->color = GREEN;
+    rightpig->mass = 5;
+    sim.Add(rightpig);
+
+    CirclePig* toppig = new CirclePig();
+    toppig->position = { 850, 400 };
+    toppig->radius = 40;
+    toppig->color = GREEN;
+    toppig->mass = 5;
+    sim.Add(toppig);
 
 
     while (!WindowShouldClose())
@@ -784,51 +886,145 @@ int main()
         BeginDrawing();
         ClearBackground(LIGHTGRAY);
         DrawText("Thomas Alves ID:101422210", 10, 780, 15, BLACK);
+        DrawRectangle(0, 0, 400, 200, Color{ 0, 0, 0, 50 });
 
-
-        
-        DrawRectangle(0, 0, 400, 600, Color{ 0, 0, 0, 50 });
-
-        GuiSlider(Rectangle{ 100, 5, 100, 20 }, "launchSpeed", TextFormat("%.2f", launchSpeed), &launchSpeed, 1, 1000);
-        GuiSlider(Rectangle{ 100, 30, 100, 20 }, "launchAngle", TextFormat("%.2f", launchAngle), &launchAngle, -90, 0);
-        GuiSlider(Rectangle{ 100, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
-        GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
-        GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
-        //GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
-        GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfPlaneOrientation), &HalfPlaneOrientation, -180,180);
+        //GuiSlider(Rectangle{ 100, 5, 100, 20 }, "launchSpeed", TextFormat("%.2f", launchSpeed), &launchSpeed, 1, 1000);
+        //GuiSlider(Rectangle{ 100, 30, 100, 20 }, "launchAngle", TextFormat("%.2f", launchAngle), &launchAngle, -90, 0);
+        //GuiSlider(Rectangle{ 100, 60, 100, 20 }, "gravity", TextFormat("%.2f", sim.gravity.y), &sim.gravity.y, 0, 200);
+        //GuiSlider(Rectangle{ 100, 90, 100, 20 }, "drag", TextFormat("%.2f", spawnDrag), &spawnDrag, 0, 1);
+        //GuiSlider(Rectangle{ 100, 120, 100, 20 }, "Radius", TextFormat("%.2f", SpawnRadius), &SpawnRadius, 2, 50);
+        ////GuiSlider(Rectangle{ 100, 150, 100, 20 }, "Ground", TextFormat("%.2f", ground->position.y), &ground->position.y, 0, screenHeight);
+        //GuiSlider(Rectangle{ 100, 180, 100, 20 }, "Ground Angle", TextFormat("%.2f", HalfPlaneOrientation), &HalfPlaneOrientation, -180,180);
         
         //ground->setOrientation(HalfPlaneOrientation);
 
-        if (IsKeyDown(KEY_UP)) {
+        /*if (IsKeyDown(KEY_UP)) {
             launchPosition.y -= LaunchAngleAdjustmentSpeed * GetFrameTime();
 
         } if (IsKeyDown(KEY_DOWN)) {
             launchPosition.y += LaunchAngleAdjustmentSpeed * GetFrameTime();
-        }
+        }*/
 
-        Vector2 velocityPreview = { cosf(launchAngle * DEG2RAD) * launchSpeed, sinf(launchAngle * DEG2RAD) * launchSpeed }; // use speed and angle 
-        DrawCircleV(launchPosition, 10, RED);
-        DrawLineEx(launchPosition, launchPosition + velocityPreview, 2, RED);
+        //Vector2 velocityPreview = { cosf(launchAngle * DEG2RAD) * launchSpeed, sinf(launchAngle * DEG2RAD) * launchSpeed }; // use speed and angle 
+        //DrawCircleV(launchPosition, 10, RED);
+        //DrawLineEx(launchPosition, launchPosition + velocityPreview, 2, RED);
+        Vector2 mousePosition = GetMousePosition();
 
-        //lab2 stuff
-        if (IsKeyPressed(KEY_SPACE)) 
+        if (IsKeyPressed(KEY_ONE))// for cycling thoug hey1 or key 2 for block bird or cicle bird
         {
-            Circle* birdToLaunch = new Circle();
-            birdToLaunch->color = YELLOW;
-            birdToLaunch->radius = SpawnRadius;
-            birdToLaunch->position = launchPosition;
-            birdToLaunch->velocity = velocityPreview;
-            birdToLaunch->drag = spawnDrag;
-            sim.Add(birdToLaunch);
+            currentBirdType = CIRCLE_BIRD;
 
-            /*AABB* blocktolaunch = new AABB();
-            blocktolaunch->color = BLUE;
-            blocktolaunch->position = launchPosition;
-            blocktolaunch->drag = spawnDrag;
-            blocktolaunch->velocity = velocityPreview;
-            blocktolaunch->mass = 10;
-            sim.Add(blocktolaunch);*/
+
+            if (BirdOnSlingShot != nullptr) // if the birdonslingshot variable is nothing or has a memory address 
+            {
+                delete BirdOnSlingShot;//if its not a nullptr then delete
+            }
+
+            BirdOnSlingShot = CreateBird(currentBirdType, launchPosition);
+            isDragging = false;
         }
+
+        if (IsKeyPressed(KEY_TWO))//^ same as up
+        {
+            currentBirdType = BLOCK_BIRD;
+
+            if (BirdOnSlingShot != nullptr)//same things as the one up top
+            {
+                delete BirdOnSlingShot;
+            }
+
+            BirdOnSlingShot = CreateBird(currentBirdType, launchPosition);
+            isDragging = false;
+        }
+
+        if (BirdOnSlingShot != nullptr)
+        {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !isDragging) // if the player is pressing the bhird with the correct mouse botton and its is currently not draggin
+            {
+                if (IsMouseOverBird(BirdOnSlingShot, mousePosition))// checks if mouse is over bird 
+                {
+                    isDragging = true; // draggin is true 
+                }
+            }
+
+            if (isDragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) // if its dragging is true and its using the correct mouse button
+            {
+                Vector2 pullDirection = mousePosition - launchPosition;// gets the pull direction 
+                float pullDistance = Vector2Length(pullDirection); // gets the pull distance
+                
+                if (pullDistance > maxPullDistance)// if pull distance is greater than max pull
+                {
+                    pullDirection = Vector2Normalize(pullDirection) * maxPullDistance;// 
+                }
+
+                BirdOnSlingShot->position = launchPosition + pullDirection; // sets the position of the bird ont eh sligshot with the pull direction
+            }
+
+            
+            if (isDragging && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))// if it is dragging and player let go of mouse button
+            {
+                Vector2 launchDirection = launchPosition - BirdOnSlingShot->position;// launch direction determined by postions minus the posidiotn on the slingshot 
+                float pullDistance = Vector2Length(launchDirection); // pull distatnce is the vector legth of launch direction
+
+                if (pullDistance > 0)// if pull distance is greater then 0 ( it is actually pulling as to not account for it not being pulled but still geting launched 
+                {
+                    launchDirection = Vector2Normalize(launchDirection);// gets the launch direction
+                    float launchImpulse = pullDistance * launchPower * BirdOnSlingShot->mass;// sets the imulse with distance , launchpower, mass
+                    BirdOnSlingShot->ApplyImpluse(launchDirection * launchImpulse); // aplying impulse to the bird on the sling shot
+                    sim.Add(BirdOnSlingShot); // adding to sim 
+                    BirdOnSlingShot = nullptr; // makmng bird a nullptr becasue it currently has nothing in the varible location
+                }
+
+                isDragging = false; // dragging is false 
+            }
+        }
+
+        
+        DrawCircleV(launchPosition, 5, DARKBROWN); // draw sling shot middle dot 
+
+        
+        if (BirdOnSlingShot != nullptr)// draws both sling shot strings 
+        {
+            DrawLineEx(Vector2{ launchPosition.x - 10, launchPosition.y }, BirdOnSlingShot->position, 5, BROWN);
+            DrawLineEx(Vector2{ launchPosition.x + 10, launchPosition.y }, BirdOnSlingShot->position, 5, BROWN);
+            BirdOnSlingShot->Draw();//drawing the bird on the sling shot
+        }
+        // text for assignment bio
+        DrawText("Assignment 2 Game2005", 400, 10, 40, WHITE);
+        DrawText("Thomas Alves (101422210)", 400, 45, 30, BLACK);
+        DrawText("press 1 for: Circle Bird", 20, 20, 20, RED);
+        DrawText("press 2 for: box Bird", 20, 40, 20, BLUE);
+        DrawText("drag the bird to shoot", 20, 60, 20, BLACK);
+
+        if (currentBirdType == CIRCLE_BIRD) // if the current bird is the circle bird 
+        {
+            DrawText("Current bird is a : cirlce bird", 20, 120, 20, RED);// apply the text bio for the circle bird 
+            DrawText("its' Mass: 1.0", 20, 140, 20, BLACK);
+        }
+        else// if the bird is teh block bird
+        {
+            DrawText("Current Bird is a: block bird", 20, 120, 20, BLUE);//  apply text for the bio of the block bird
+            DrawText("it's Mass: 3.0", 20, 140, 20, BLACK);
+        }
+        ////lab2 stuff
+        //if (IsKeyPressed(KEY_SPACE)) 
+        //{
+        //    Circle* birdToLaunch = new Circle();
+        //    birdToLaunch->color = YELLOW;
+        //    birdToLaunch->radius = SpawnRadius;
+        //    birdToLaunch->position = launchPosition;
+        //    birdToLaunch->velocity = velocityPreview;
+        //    birdToLaunch->drag = spawnDrag;
+        //    sim.Add(birdToLaunch);
+
+        //    /*AABB* blocktolaunch = new AABB();
+        //    blocktolaunch->color = BLUE;
+        //    blocktolaunch->position = launchPosition;
+        //    blocktolaunch->drag = spawnDrag;
+        //    blocktolaunch->velocity = velocityPreview;
+        //    blocktolaunch->mass = 10;
+        //    sim.Add(blocktolaunch);*/
+        //}
 
         sim.Update();
         sim.Draw();
